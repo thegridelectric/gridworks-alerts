@@ -99,7 +99,6 @@ class AlertGenerator:
         self.query_batch_size = 2000
         self.max_setpoint_violation_f = 2
         self.min_hp_kw = 1
-        self.on_peak_hours = [7,8,9,10,11,16,17,18,19]
         self.whitewire_threshold_watts = {'beech': 100, 'default': 20, 'elm': 0.9}
         self.simulated_reference_time = SIMULATING_REFERENCE_TIME
         self.critical_zones_by_house = {}
@@ -789,52 +788,6 @@ class AlertGenerator:
                 self.send_alert("Not in Atn!", house_alias, alert_alias)
                 self.alert_status[house_alias][alert_alias] = True
 
-    def check_hp_on_during_onpeak(self):
-        alert_alias = "hp_onpeak"
-        print("\nChecking that the HP is not on during onpeak...")
-        for house_alias in self.selected_house_aliases:
-            if alert_alias not in self.alert_status[house_alias]:
-                self.alert_status[house_alias][alert_alias] = False
-
-            if house_alias in self.houses_in_standby:
-                print(f"-- {house_alias} is in Standby, skipping")
-                continue
-
-            if 'hp-odu-pwr' not in self.data[house_alias]:
-                print(f"{house_alias}: Missing HP outdoor unit data!")
-                continue
-
-            if 'hp-idu-pwr' not in self.data[house_alias] and house_alias not in self.houses_with_monobloc:
-                print(f"{house_alias}: Missing HP indoor unit data!")
-                continue
-
-            odu_channel = self.data[house_alias]['hp-odu-pwr']
-            on_times_odu = [t for t, v in zip(odu_channel['times'], odu_channel['values']) if v/1000 >= self.min_hp_kw]
-
-            if house_alias in self.houses_with_monobloc:
-                idu_channel = {'times': [], 'values': []}
-            else:
-                idu_channel = self.data[house_alias]['hp-idu-pwr']
-            on_times_idu = [t for t, v in zip(idu_channel['times'], idu_channel['values']) if v/1000 >= self.min_hp_kw]
-
-            on_times = sorted(on_times_odu + on_times_idu)
-
-            sent_alert = False
-            for time_ms in on_times:
-                time_dt = self.unix_ms_to_date(time_ms)
-                if time_dt.hour in self.on_peak_hours and time_dt.day_of_week < 5:
-                    if (time_dt.hour == 7 or time_dt.hour == 16) and time_dt.minute < 2:
-                        continue
-                    if not self.alert_status[house_alias][alert_alias]:
-                        alert_message = f"HP was seen on at {time_dt}, which is during onpeak"
-                        self.send_alert(alert_message, house_alias, alert_alias+f"_{time_dt.hour}")
-                        self.alert_status[house_alias][alert_alias] = True
-                        sent_alert = True
-            
-            if not sent_alert:
-                print(f"- {house_alias}: HP is not on during onpeak")
-                self.alert_status[house_alias][alert_alias] = False
-    
     def check_rebooting(self):
         alert_alias = "rebooting"
         print("\nChecking for rebooting...")
@@ -922,7 +875,6 @@ class AlertGenerator:
                 self.check_zone_below_setpoint()
                 self.check_zone_freezing()
                 self.check_hp()
-                self.check_hp_on_during_onpeak()
                 self.check_rebooting()
                 # self.check_in_atn()
                 # self.check_no_more_oil()
