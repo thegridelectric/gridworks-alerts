@@ -73,21 +73,6 @@ class ParsedSnapshotSpaceheat(NamedTuple):
     snapshot: SnapshotSpaceheat
 
 
-# Which zone temperature a setpoint is judged against, by house, in order of
-# preference. The default is a smart-thermostat air reading, else the floor
-# sensor; the gw-temp sensor is not used. Spruce's zones have mechanical
-# dials, so the scada learns the setpoint as the gw-temp reading at the end
-# of each heat call; that setpoint is only meaningful against the same
-# sensor (the floor sensor there sits about 2 F under it and reads as a
-# violation on a room that is at setpoint). Hard-coded by house until the
-# layout vocabulary (a zone's setpoint source and thermostat kind) is
-# vendored here and the choice is read off the layout.
-SETPOINT_TEMPERATURE_ROLES_BY_HOUSE: dict[str, tuple[str, ...]] = {
-    "spruce": ("gw", "air", "floor"),
-}
-DEFAULT_SETPOINT_TEMPERATURE_ROLES: tuple[str, ...] = ("air", "floor")
-
-
 class AlertGenerator:
     def __init__(self):
         self.settings = Settings(_env_file=dotenv.find_dotenv(DEFAULT_ENV_FILE))
@@ -97,7 +82,6 @@ class AlertGenerator:
         self.main_loop_seconds = 5*60
         self.hours_back = 2
         self.query_batch_size = 2000
-        self.max_setpoint_violation_f = 2
         self.min_hp_kw = 1
         self.whitewire_threshold_watts = {'beech': 100, 'default': 20, 'elm': 0.9}
         self.simulated_reference_time = SIMULATING_REFERENCE_TIME
@@ -519,87 +503,6 @@ class AlertGenerator:
             else:
                 print(f"- {house_alias}: Did not find any data")
 
-    def check_zone_below_setpoint(self):
-        alert_alias = "zone_setpoint"
-        print("\nChecking for zones below setpoint...")
-        for house_alias in self.selected_house_aliases:
-            if alert_alias not in self.alert_status[house_alias]:
-                self.alert_status[house_alias][alert_alias] = {}
-            print(f"- {house_alias}:")
-
-            if house_alias in self.houses_in_standby:
-                print(f"-- {house_alias} is in Standby, skipping")
-                continue
-
-            channels_by_zone = {}
-            for channel in [x for x in self.data[house_alias] if 'zone' in x]:
-                if len(channel.split("-")) >= 2:
-                    channel_name_short = channel.split("-")[0] + "-" + channel.split("-")[1]
-                else:
-                    channel_name_short = channel[:5]
-                if channel_name_short not in channels_by_zone:
-                    channels_by_zone[channel_name_short] = []
-                channels_by_zone[channel_name_short].append(channel)
-
-            for zone in channels_by_zone:
-                if zone not in self.alert_status[house_alias][alert_alias]:
-                    self.alert_status[house_alias][alert_alias][zone] = False
-
-                zone_is_critical = False
-                if self.critical_zones_by_house[house_alias]['known']:
-                    for critical_zone in self.critical_zones_by_house[house_alias]['list']:
-                        if zone[6:] in critical_zone:
-                            zone_is_critical = True
-                            break
-                    if not zone_is_critical:
-                        print(f"-- {zone} is not a critical zone")
-                        continue
-
-                found_setpoint = self.zone_temperature_f(
-                    house_alias, channels_by_zone[zone], ("setpoint",)
-                )
-                found_temperature = self.zone_temperature_f(
-                    house_alias,
-                    channels_by_zone[zone],
-                    SETPOINT_TEMPERATURE_ROLES_BY_HOUSE.get(
-                        house_alias, DEFAULT_SETPOINT_TEMPERATURE_ROLES
-                    ),
-                )
-                if found_setpoint is None:
-                    print(f"-- {zone}: Missing setpoint channel or readings")
-                    continue
-                if found_temperature is None:
-                    print(f"-- {zone}: Missing temperature channel or readings")
-                    continue
-                setpoint_channel, setpoint = found_setpoint
-                _, temperature = found_temperature
-
-                if setpoint - temperature < self.max_setpoint_violation_f:
-                    print(f"-- {zone} is ok")
-                    self.alert_status[house_alias][alert_alias][zone] = False
-                else:
-                    # Check for a recent setpoint increase
-                    setpoint_entry = self.data[house_alias][setpoint_channel]
-                    if len(set(setpoint_entry["values"])) == 1:
-                        if not self.alert_status[house_alias][alert_alias][zone]:
-                            alert_message = f"{setpoint_channel.replace('-set','')} is significantly below setpoint"
-                            self.send_alert(alert_message, house_alias, alert_alias+f"_{zone}")
-                            self.alert_status[house_alias][alert_alias][zone] = True
-                    else:
-                        setpoint_values = [
-                            temperature_f(
-                                setpoint_entry["unit_type"], setpoint_entry["unit"], v
-                            )
-                            for v in setpoint_entry["values"]
-                        ]
-                        if min(setpoint_values) < setpoint_values[-1] and min(setpoint_values)-temperature < self.max_setpoint_violation_f:
-                            print(f"-- {zone} is significantly below setpoint but the setpoint was increased recently")
-                        else:
-                            if not self.alert_status[house_alias][alert_alias][zone]:
-                                alert_message = f"{setpoint_channel.replace('-set','')} is significantly below setpoint"
-                                self.send_alert(alert_message, house_alias, alert_alias+f"_{zone}")
-                                self.alert_status[house_alias][alert_alias][zone] = True
-    
     def check_zone_freezing(self):
         alert_alias = "zone_freezing"
         print("\nChecking for zones freezing...")
@@ -872,7 +775,6 @@ class AlertGenerator:
             print(f"\n-------------- CHECKS START {self.reference_now().format('YYYY-MM-DD HH:mm:ss')} --------------")
             try:
                 self.get_data_from_journaldb()
-                self.check_zone_below_setpoint()
                 self.check_zone_freezing()
                 self.check_hp()
                 self.check_rebooting()

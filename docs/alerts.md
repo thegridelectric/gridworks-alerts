@@ -45,30 +45,7 @@ Invalid payloads are skipped with a log line; the rest of the cycle continues.
 
 ---
 
-### 2. Zone Below Setpoint
-
-**Alias:** `zone_setpoint` (per-zone suffix, e.g. `zone_setpoint_zone1-first`)
-
-**What it checks:** Whether critical zone temperatures have dropped significantly below setpoint.
-
-**Skipped when:** House is in standby; Elm garage zone (temporary fix).
-
-**Exact trigger:** `setpoint - temperature >= max_setpoint_violation_f` °F, and the violation is not explained by a recent setpoint increase (if multiple setpoint values exist in the window).
-
-**Adjustable parameters:**
-- `max_setpoint_violation_f` (default: `2` °F)
-
-**What makes it turn off:** Temperature rises to within `max_setpoint_violation_f` of setpoint.
-
-**Notes:**
-- When `layout.lite` has been seen for a house (`critical_zones_by_house[house].known`), **only critical zones** are checked.
-- When critical zones are not yet known, **all zones** with temp/setpoint channels are checked.
-- Zones without setpoint or temperature readings are skipped.
-- The temperature judged against the setpoint is the smart-thermostat air reading, else the floor sensor. **Spruce** is the exception: its setpoints are learned by the scada from the gw-temp reading at heat-call end, so they are judged against gw-temp first (`SETPOINT_TEMPERATURE_ROLES_BY_HOUSE`). Hard-coded per house until the layout vocabulary carries a zone's setpoint source.
-
----
-
-### 3. Zone Freezing
+### 2. Zone Freezing
 
 **Alias:** `zone_freezing` (per-zone suffix)
 
@@ -83,11 +60,11 @@ Invalid payloads are skipped with a log line; the rest of the cycle continues.
 
 **What makes it turn off:** Temperature rises to 40 °F or above.
 
-**Note:** Unlike zone setpoint, this checks **all zones** (not only critical zones).
+**Note:** This checks **all zones** (not only critical zones).
 
 ---
 
-### 4. Distribution Pump
+### 3. Distribution Pump
 
 **Alias:** `dist_pump`
 
@@ -111,7 +88,7 @@ Invalid payloads are skipped with a log line; the rest of the cycle continues.
 
 ---
 
-### 5. Store Pump
+### 4. Store Pump
 
 **Alias:** `store_pump`
 
@@ -132,7 +109,7 @@ Invalid payloads are skipped with a log line; the rest of the cycle continues.
 
 ---
 
-### 6. Heat Pump Not Coming On
+### 5. Heat Pump Not Coming On
 
 **Alias:** `hp_on`
 
@@ -155,27 +132,7 @@ Invalid payloads are skipped with a log line; the rest of the cycle continues.
 
 ---
 
-### 7. HP On During On-Peak
-
-**Alias:** `hp_onpeak` (may append `_{hour}`)
-
-**Disabled:** the main loop does not run this check.
-
-**What it checks:** HP running during on-peak electricity hours.
-
-**Skipped when:** House is in standby.
-
-**Exact trigger:** `hp-odu-pwr` or `hp-idu-pwr` ≥ `min_hp_kw` during an on-peak hour on a weekday (`day_of_week < 5`). A **2-minute grace** applies at the start of the 7 AM and 4 PM hours.
-
-**Adjustable parameters:**
-- `min_hp_kw` (default: `1` kW)
-- `on_peak_hours` (default: `[7, 8, 9, 10, 11, 16, 17, 18, 19]`)
-
-**What makes it turn off:** No on-peak HP power readings in the current cycle.
-
----
-
-### 8. Rebooting
+### 6. Rebooting
 
 **Alias:** `rebooting`
 
