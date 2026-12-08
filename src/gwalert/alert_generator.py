@@ -78,7 +78,8 @@ class AlertGenerator:
         self.settings = Settings(_env_file=dotenv.find_dotenv(DEFAULT_ENV_FILE))
         configure(self.settings)
         self.timezone_str = 'America/New_York'
-        self.ignored_house_aliases = ['moss', 'orange'] # TODO: put this in the .env file
+        # TODO: put this in the .env file
+        self.ignored_house_aliases = ['moss', 'orange', 'spruce']
         self.main_loop_seconds = 5*60
         self.hours_back = 2
         self.query_batch_size = 2000
